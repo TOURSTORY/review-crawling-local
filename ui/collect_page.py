@@ -397,20 +397,24 @@ class CollectPage(tk.Frame):
         days = (scope.end_date - scope.start_date).days + 1
         self.period_hint_var.set(f"기간 {scope.start_date:%Y-%m-%d} ~ {scope.end_date:%Y-%m-%d} ({days}일) · "
                                  f"지사 {len(scope.selected_areas)}개 · 예약 {len(scope.scope_df):,}건")
+        present = set(scope.scope_df["Area"].astype(str))
+        combined_areas = [a for a in scope.selected_areas if a in present] or list(scope.selected_areas)
+        combined_lang = self.manager.file_language(combined_areas)
         out = default_output_path(self.excel_path, scope.start_date, scope.end_date, scope.selected_areas,
-                                  self.output_dir or None)
-        groups = split_groups(scope.selected_areas, self.split_var.get(), set(scope.scope_df["Area"].astype(str)))
+                                  self.output_dir or None, lang=combined_lang)
+        groups = split_groups(scope.selected_areas, self.split_var.get(), present)
         if len(groups) > 1:
-            names = [g[0] for g in groups]
+            names = [f"{g[0]} [{self.manager.file_language(g[2]).upper()}]" for g in groups]
             n = len(groups) + (1 if self.combined_var.get() else 0)
-            self.files_var.set(f"→ Excel {n}개: " + ("통합 + " if self.combined_var.get() else "")
+            self.files_var.set(f"→ Excel {n}개: "
+                               + (f"통합 [{combined_lang.upper()}] + " if self.combined_var.get() else "")
                                + " · ".join(names) + "   (나눈 파일은 아래 폴더 안의 하위 폴더에 저장)")
             self.output_var.set(str(out.parent))
         else:
             if self.split_var.get() != "none":
-                self.files_var.set("→ 선택한 지사가 한 그룹뿐이라 Excel 1개로 저장합니다.")
+                self.files_var.set(f"→ 선택한 지사가 한 그룹뿐이라 Excel 1개로 저장합니다. [{combined_lang.upper()}]")
             else:
-                self.files_var.set("→ 선택한 지사 전체를 Excel 1개로 저장")
+                self.files_var.set(f"→ 선택한 지사 전체를 Excel 1개로 저장 [{combined_lang.upper()}]")
             self.output_var.set(str(out))
         self.nav_hint = f"{scope.start_date:%m/%d}~{scope.end_date:%m/%d} · 예약 {len(scope.crawl_df):,}"
         self.app.refresh_nav()

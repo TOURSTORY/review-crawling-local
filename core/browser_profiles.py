@@ -59,7 +59,26 @@ DEFAULT_CONFIG = {
     },
     # 정확한 Area 단위 예외. 예: {"Sapporo": {"L": "JP_KLOOK_2"}}
     "area_routes": {},
+    # 결과 Excel 언어 (ko / en). 국가 기본값 → Area 예외 순으로 적용.
+    # 여러 언어 지사가 섞인 통합 파일은 'mixed' 언어로 만든다.
+    "output_language": {
+        "regions": {"KOREA": "ko", "JAPAN": "ko", "AUSTRALIA": "en", "UK": "en", "OTHER": "ko"},
+        "areas": {},
+        "mixed": "ko",
+    },
 }
+
+OUTPUT_LANGS = ("ko", "en")
+OUTPUT_LANG_LABELS = {"ko": "한국어", "en": "English"}
+
+
+def _lang_value(value) -> str | None:
+    text = str(value or "").strip().lower()
+    if text in ("ko", "korean", "한국어"):
+        return "ko"
+    if text in ("en", "english", "영어"):
+        return "en"
+    return None
 
 KOREA_HINTS = {
     "seoul", "busan", "jeju", "korea", "gyeongju", "incheon", "suwon",
@@ -302,6 +321,74 @@ class BrowserProfileManager:
         if linked:
             self.save_config()
         return linked
+
+    # ------------------------------------------------------------------
+    # 결과 Excel 언어
+    # ------------------------------------------------------------------
+    def _lang_cfg(self) -> dict:
+        cfg = self.config.setdefault("output_language", deepcopy(DEFAULT_CONFIG["output_language"]))
+        cfg.setdefault("regions", {})
+        cfg.setdefault("areas", {})
+        cfg.setdefault("mixed", "ko")
+        return cfg
+
+    def region_language(self, group: str) -> str:
+        group = str(group).upper()
+        value = self._lang_cfg()["regions"].get(group)
+        return _lang_value(value) or DEFAULT_CONFIG["output_language"]["regions"].get(group, "ko")
+
+    def area_language_override(self, area: str) -> str | None:
+        target = _norm_area_key(area)
+        for saved, value in self._lang_cfg()["areas"].items():
+            if _norm_area_key(saved) == target:
+                return _lang_value(value)
+        return None
+
+    def language_for_area(self, area: str) -> str:
+        """Area 예외 → 국가 기본값."""
+        return self.area_language_override(area) or self.region_language(area_group(area))
+
+    def mixed_language(self) -> str:
+        return _lang_value(self._lang_cfg().get("mixed")) or "ko"
+
+    def file_language(self, areas) -> str:
+        """결과 파일 하나의 언어. 지사들의 언어가 모두 같으면 그 언어, 섞이면 'mixed' 설정."""
+        langs = {self.language_for_area(a) for a in areas or []}
+        if len(langs) == 1:
+            return langs.pop()
+        return self.mixed_language()
+
+    def set_region_language(self, group: str, lang: str) -> None:
+        group = str(group).upper()
+        if group not in REGION_LABELS:
+            raise ValueError(f"Unknown region: {group}")
+        value = _lang_value(lang)
+        if value is None:
+            raise ValueError(f"언어는 한국어 / English 중에서 고르세요: {lang}")
+        self._lang_cfg()["regions"][group] = value
+        self.save_config()
+
+    def set_area_language(self, area: str, lang: str | None) -> None:
+        """lang=None 이면 Area 예외를 지우고 국가 기본값을 쓴다."""
+        area = str(area or "").strip()
+        if not area:
+            raise ValueError("Area 이름을 입력하세요.")
+        areas = self._lang_cfg()["areas"]
+        for saved in [a for a in areas if _norm_area_key(a) == _norm_area_key(area)]:
+            areas.pop(saved)
+        if lang is not None:
+            value = _lang_value(lang)
+            if value is None:
+                raise ValueError(f"언어는 한국어 / English 중에서 고르세요: {lang}")
+            areas[area] = value
+        self.save_config()
+
+    def set_mixed_language(self, lang: str) -> None:
+        value = _lang_value(lang)
+        if value is None:
+            raise ValueError(f"언어는 한국어 / English 중에서 고르세요: {lang}")
+        self._lang_cfg()["mixed"] = value
+        self.save_config()
 
     # ------------------------------------------------------------------
     # Routing

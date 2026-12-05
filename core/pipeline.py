@@ -15,6 +15,7 @@ from core.browser_profiles import REGION_EN, REGION_LABELS, BrowserProfileManage
 from core.excel_loader import LoadedBookings, load_bookings
 from core.matcher import build_master_dataset
 from core.periods import MODE_LABEL, period_kind
+from export.i18n import tr
 from core.metrics import (
     build_area_metrics,
     build_channel_metrics,
@@ -305,9 +306,13 @@ def run_phase1(
     channels_df = build_channel_metrics(master)
     unsupported = unsupported_counts(scope)
 
+    present = set(master["Area"].astype(str))
+    combined_areas = [a for a in scope.selected_areas if a in present] or list(scope.selected_areas)
+    # 결과 Excel 언어: 지사 설정(국가 기본값 / Area 예외). 언어가 섞인 통합 파일은 '통합 파일 언어'.
+    combined_lang = manager.file_language(combined_areas)
     if output_path is None:
         output_path = str(default_output_path(excel_path, scope.start_date, scope.end_date,
-                                              scope.selected_areas, output_dir))
+                                              scope.selected_areas, output_dir, lang=combined_lang))
     _progress(total_steps, total_steps, "결과 Excel 저장 중")
 
     groups = split_groups(scope.selected_areas, split_by, set(master["Area"].astype(str)))
@@ -330,19 +335,22 @@ def run_phase1(
         start_date=scope.start_date,
         end_date=scope.end_date,
         selected_areas=scope.selected_areas,
+        lang=combined_lang,
         )
         output_files.append(("통합", saved))
+        log(f"[저장] 통합 ({combined_lang.upper()}): {saved}")
     if groups:
         split_dir = Path(output_path).with_suffix("")
         split_dir = split_dir.parent / f"{split_dir.name} ({'국가별' if split_by == 'country' else '지역별'})"
         for label, tag, group_areas in groups:
             _progress(total_steps, total_steps, f"{label} Excel 저장 중")
+            lang = manager.file_language(group_areas)
             path = default_output_path(excel_path, scope.start_date, scope.end_date, group_areas,
-                                       split_dir, tag=tag)
+                                       split_dir, tag=tag, lang=lang)
             out = save_subset_excel(str(path), master, collection_status,
-                                    scope.start_date, scope.end_date, group_areas)
+                                    scope.start_date, scope.end_date, group_areas, lang=lang)
             output_files.append((label, out))
-            log(f"[저장] {label}: {out}")
+            log(f"[저장] {label} ({lang.upper()}): {out}")
     if saved is None:
         saved = output_files[0][1]
 
@@ -368,8 +376,9 @@ def region_tag(areas) -> str:
     return "_".join(REGION_EN[g] for g in groups) or "All"
 
 
-def default_output_path(excel_path, start, end, areas, output_dir=None, tag: str | None = None) -> Path:
-    kind = MODE_LABEL[period_kind(start, end)]
+def default_output_path(excel_path, start, end, areas, output_dir=None, tag: str | None = None,
+                        lang: str = "ko") -> Path:
+    kind = tr(lang, "kind")[period_kind(start, end)]   # 주간 / Weekly
     folder = Path(output_dir) if output_dir else Path(excel_path).parent
     tag = re.sub(r'[\\/:*?"<>|]+', "_", tag or region_tag(areas)).strip()
     name = f"Review Crawler {kind} {pd.Timestamp(start):%Y-%m-%d}_{pd.Timestamp(end):%Y-%m-%d} {tag}.xlsx"
@@ -426,7 +435,7 @@ def _subset_status(collection_status: dict, sub: pd.DataFrame, areas: list[str])
     return out
 
 
-def save_subset_excel(path, master, collection_status, start, end, areas) -> str:
+def save_subset_excel(path, master, collection_status, start, end, areas, lang: str = "ko") -> str:
     """국가/지역 하나만 골라 결과 Excel 을 따로 저장한다 (지표는 그 범위로 다시 계산)."""
     sub = master[master["Area"].astype(str).isin(set(areas))].copy()
     unsupported = sub[sub["Collection Status"].astype(str).eq("UNSUPPORTED")]
@@ -445,4 +454,5 @@ def save_subset_excel(path, master, collection_status, start, end, areas) -> str
         start_date=start,
         end_date=end,
         selected_areas=list(areas),
+        lang=lang,
     )

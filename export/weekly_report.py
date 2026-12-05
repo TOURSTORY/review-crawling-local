@@ -20,6 +20,7 @@ from openpyxl.utils import get_column_letter
 
 from collectors.config import CHANNEL_DISPLAY
 from core.periods import period_kind
+from export.i18n import norm_lang, tr
 
 try:  # openpyxl >= 3.1
     from openpyxl.cell.rich_text import CellRichText, TextBlock
@@ -32,6 +33,8 @@ SHEET_SUMMARY = "지사 요약"
 SHEET_INCENTIVE = "성과제"
 SHEET_TOUR_REVIEWS = "투어별 리뷰 총정리"
 NEW_SHEETS = (SHEET_SUMMARY, SHEET_INCENTIVE, SHEET_TOUR_REVIEWS)
+# 언어별 시트 이름 (다시 만들 때 둘 다 지운다)
+ALL_REPORT_SHEETS = tuple(tr(l, k) for l in ("ko", "en") for k in ("sheet_summary", "sheet_incentive", "sheet_reviews"))
 
 UNASSIGNED_GUIDE = "(미지정)"
 EMPTY_REVIEW = "(본문 없음)"
@@ -41,6 +44,8 @@ EXCEL_CELL_LIMIT = 32767
 SHORT_NAME_FILE = Path(__file__).resolve().parents[1] / "data" / "tour_short_names.csv"
 
 FONT_NAME = "맑은 고딕"
+FONT_BY_LANG = {"ko": "맑은 고딕", "en": "Calibri"}
+_font_name = FONT_NAME   # add_report_sheets 가 언어에 맞춰 바꾼다
 TAB_COLOR = "107C41"
 GREEN = "107C41"
 ORANGE = "E8890C"
@@ -58,7 +63,7 @@ WEEKDAY_KR = "월화수목금토일"
 # small helpers
 # ----------------------------------------------------------------------
 def _font(size=11, bold=False, color="000000"):
-    return Font(name=FONT_NAME, size=size, bold=bold, color=color)
+    return Font(name=_font_name, size=size, bold=bold, color=color)
 
 
 def _put(ws, row, col, value, *, bold=False, size=11, color="000000", fill=None,
@@ -88,9 +93,18 @@ def _ymd(ts) -> str:
     return pd.Timestamp(ts).strftime("%Y.%m.%d")
 
 
-def _title_lines(ws, title, start, end, areas, width_cols):
+def _fmt_day(ts, lang="ko") -> str:
+    return pd.Timestamp(ts).strftime(tr(lang, "date_fmt"))
+
+
+def _weekday(ts, lang="ko") -> str:
+    return tr(lang, "weekdays")[pd.Timestamp(ts).weekday()]
+
+
+def _title_lines(ws, title, start, end, areas, width_cols, lang="ko"):
     _put(ws, 1, 1, title, bold=True, size=16, border=False)
-    _put(ws, 2, 1, f"기간: {_ymd(start)} ~ {_ymd(end)} · Area: {', '.join(areas) or '-'}",
+    _put(ws, 2, 1, tr(lang, "period_line").format(start=_fmt_day(start, lang), end=_fmt_day(end, lang),
+                                                   areas=", ".join(areas) or "-"),
          color="595959", border=False)
     ws.row_dimensions[1].height = 26
     ws.sheet_properties.tabColor = TAB_COLOR
@@ -188,49 +202,49 @@ def tour_booking_table(df: pd.DataFrame, multi_area: bool, area_order=None) -> p
     return out.sort_values(sort_cols, ascending=asc).drop(columns="__arank").reset_index(drop=True)
 
 
-def write_summary_sheet(ws, df, start, end, areas, kind):
+def write_summary_sheet(ws, df, start, end, areas, kind, lang="ko"):
     multi = len(areas) > 1
-    tour_label = {"week": "이번 주 투어", "month": "이번 달 투어"}.get(kind, "기간 내 투어")
-    labels = [tour_label, "예약", "에이전시", "가이드", "총 리뷰"]
-    title = {"week": "지사 요약 (주간)", "month": "지사 요약 (월간)"}.get(kind, "지사 요약")
-    _title_lines(ws, title, start, end, areas, 6)
+    labels = [tr(lang, "tour_label")[kind]] + list(tr(lang, "kpi_labels"))
+    units = tr(lang, "kpi_units")
+    _title_lines(ws, tr(lang, "summary_title")[kind], start, end, areas, 6, lang)
 
     c0 = 2 if multi else 1  # KPI 시작 열
     row = 4
-    blocks = [("전체", df)] + ([(a, df[df["__area"] == a]) for a in areas] if multi else [])
+    blocks = [(tr(lang, "all"), df)] + ([(a, df[df["__area"] == a]) for a in areas] if multi else [])
     for name, sub in blocks:
         k = summary_kpis(sub)
         if multi:
             ws.merge_cells(start_row=row, start_column=1, end_row=row + 2, end_column=1)
             _put(ws, row, 1, name, bold=True, align="center", fill=HEADER_FILL)
-        for i, ((key, unit, band), label) in enumerate(zip(KPI_SPEC, labels)):
+        for i, ((key, _unit, band), label, unit) in enumerate(zip(KPI_SPEC, labels, units)):
             col = c0 + i
             band_fill = PatternFill("solid", start_color=band, end_color=band)
             _put(ws, row, col, None, fill=band_fill, border=False)
             _put(ws, row + 1, col, label, color="7F7F7F", align="center", border=False)
             _put(ws, row + 2, col, k[key], bold=True, size=24, align="center", border=False,
-                 number_format=f'#,##0"{unit}"')
+                 number_format=f'#,##0"{unit}"' if unit else "#,##0")
         ws.row_dimensions[row].height = 5
         ws.row_dimensions[row + 1].height = 18
         ws.row_dimensions[row + 2].height = 36
         row += 4
 
     row += 1
-    _put(ws, row, 1, "투어별 예약 수", bold=True, size=12, border=False)
+    _put(ws, row, 1, tr(lang, "by_tour"), bold=True, size=12, border=False)
     row += 1
     table = tour_booking_table(df, multi, areas)
-    headers = (["Area"] if multi else []) + ["투어 이름", "운행 횟수", "예약 수", "리뷰 수"]
+    headers = (["Area"] if multi else []) + list(tr(lang, "summary_headers"))
     _header_row(ws, row, headers)
     row += 1
     if table.empty:
-        _put(ws, row, 1, "선택 기간에 예약이 없습니다.", color="7F7F7F", border=False)
+        _put(ws, row, 1, tr(lang, "no_bookings"), color="7F7F7F", border=False)
     for _, r in table.iterrows():
         vals = ([r["__area"]] if multi else []) + [r["__tour"], r["runs"], r["bookings"], r["reviews"]]
         for i, v in enumerate(vals):
             _put(ws, row, 1 + i, v, number_format=None if isinstance(v, str) else "#,##0")
         row += 1
     totals = summary_kpis(df)
-    tot_vals = (["합계"] if multi else []) + (["" if multi else "합계"]) + [
+    total = tr(lang, "total")
+    tot_vals = ([total] if multi else []) + (["" if multi else total]) + [
         totals["tours"], totals["bookings"], totals["reviews"]]
     for i, v in enumerate(tot_vals):
         _put(ws, row, 1 + i, v, bold=True, fill=TOTAL_FILL, number_format="#,##0")
@@ -287,26 +301,24 @@ def incentive_table(df: pd.DataFrame, multi_area: bool) -> tuple[pd.DataFrame, i
     return out, unassigned_five
 
 
-def _tour_date(ts) -> str:
+def _tour_date(ts, lang="ko") -> str:
     t = pd.Timestamp(ts)
-    return f"{t:%Y-%m-%d} ({WEEKDAY_KR[t.weekday()]})" if pd.notna(t) else ""
+    return f"{t:%Y-%m-%d} ({_weekday(t, lang)})" if pd.notna(t) else ""
 
 
-def write_incentive_sheet(ws, df, start, end, areas, kind, short_names):
+def write_incentive_sheet(ws, df, start, end, areas, kind, short_names, lang="ko"):
     multi = len(areas) > 1
-    title = {"week": "성과제 (주간)", "month": "성과제 (월간)"}.get(kind, "성과제")
-    _title_lines(ws, title, start, end, areas, 10)
+    _title_lines(ws, tr(lang, "incentive_title")[kind], start, end, areas, 10, lang)
+    team_fmt, people_fmt = tr(lang, "team_fmt"), tr(lang, "people_fmt")
     table, unassigned_five = incentive_table(df, multi)
 
     row = 4
-    headers = ["순위"] + (["Area"] if multi else []) + [
-        "가이드 이름", "투어명", "투어 날짜", "팀 (예약)", "인원", "5점 개수", "3점 이하 (제외)",
-        "실제 지급 수량", "리뷰율"]
+    h = list(tr(lang, "incentive_headers"))
+    headers = h[:1] + (["Area"] if multi else []) + h[1:]
     _header_row(ws, row, headers)
     row += 1
     if table.empty:
-        _put(ws, row, 1, "리뷰 없음 · 선택 기간에 5점 리뷰를 받은 가이드가 없습니다.",
-             color="7F7F7F", border=False)
+        _put(ws, row, 1, tr(lang, "no_incentive"), color="7F7F7F", border=False)
         row += 1
     for _, r in table.iterrows():
         c = 1
@@ -315,11 +327,11 @@ def write_incentive_sheet(ws, df, start, end, areas, kind, short_names):
             _put(ws, row, c, r["__area"]); c += 1
         _put(ws, row, c, r["__guide"], bold=True); c += 1
         _put(ws, row, c, short_names.get(r["__tour"], r["__tour"])); c += 1
-        _put(ws, row, c, _tour_date(r["Date"]), align="center"); c += 1
-        _put(ws, row, c, int(r["teams"]), number_format='#,##0"팀"'); c += 1
+        _put(ws, row, c, _tour_date(r["Date"], lang), align="center"); c += 1
+        _put(ws, row, c, int(r["teams"]), number_format=team_fmt); c += 1
         people = r["people"]
         _put(ws, row, c, int(people) if people is not None and pd.notna(people) else "-",
-             number_format='#,##0"명"'); c += 1
+             number_format=people_fmt); c += 1
         _put(ws, row, c, int(r["five"])); c += 1
         _put(ws, row, c, -int(r["low"]) if r["low"] else 0, color="A12A12"); c += 1
         _put(ws, row, c, int(r["pay"]), bold=True, fill=PAY_FILL); c += 1
@@ -330,12 +342,13 @@ def write_incentive_sheet(ws, df, start, end, areas, kind, short_names):
     if not table.empty:
         n_lead = 1 + (1 if multi else 0) + 3
         for c in range(1, n_lead + 1):
-            _put(ws, row, c, "합계" if c == 1 else "", bold=True, fill=TOTAL_FILL, align="center" if c == 1 else None)
+            _put(ws, row, c, tr(lang, "total") if c == 1 else "", bold=True, fill=TOTAL_FILL,
+                 align="center" if c == 1 else None)
         c = n_lead + 1
-        _put(ws, row, c, int(table["teams"].sum()), bold=True, fill=TOTAL_FILL, number_format='#,##0"팀"'); c += 1
+        _put(ws, row, c, int(table["teams"].sum()), bold=True, fill=TOTAL_FILL, number_format=team_fmt); c += 1
         ppl = pd.to_numeric(table["people"], errors="coerce")
         _put(ws, row, c, int(ppl.sum()) if ppl.notna().any() else "-", bold=True, fill=TOTAL_FILL,
-             number_format='#,##0"명"'); c += 1
+             number_format=people_fmt); c += 1
         _put(ws, row, c, int(table["five"].sum()), bold=True, fill=TOTAL_FILL); c += 1
         low_sum = int(table["low"].sum())
         _put(ws, row, c, -low_sum if low_sum else 0, bold=True, fill=TOTAL_FILL, color="A12A12"); c += 1
@@ -346,13 +359,9 @@ def write_incentive_sheet(ws, df, start, end, areas, kind, short_names):
         row += 1
 
     row += 1
-    notes = [
-        "※ 5점 리뷰를 받은 가이드만 표시 · 실제 지급 = 5점 − 3점 이하",
-        "※ 한 줄 = 가이드 + 투어 + 투어 날짜. 팀 · 인원은 그날 그 가이드 투어의 전체 예약(미지원 에이전시 포함)",
-        "※ 리뷰율 = 리뷰 수 ÷ 리뷰 수집 대상 팀 (Klook · KKday · GYG · Trip.com · MRT 중 수집 성공한 예약)",
-    ]
+    notes = list(tr(lang, "incentive_notes"))
     if unassigned_five:
-        notes.append(f"※ 가이드 미지정 5점 리뷰 {unassigned_five}개는 제외됨")
+        notes.append(tr(lang, "unassigned_note").format(n=unassigned_five))
     for n in notes:
         _put(ws, row, 1, n, color="595959", border=False)
         row += 1
@@ -371,12 +380,16 @@ def _agency_name(code) -> str:
     return CHANNEL_DISPLAY.get(c, c or "-")
 
 
-def _date_kr(ts) -> str:
+def _date_long(ts, lang="ko") -> str:
     t = pd.Timestamp(ts)
-    return f"{t.strftime('%Y.%m.%d')} ({WEEKDAY_KR[t.weekday()]})"
+    return f"{_fmt_day(t, lang)} ({_weekday(t, lang)})"
 
 
-def tour_review_groups(df: pd.DataFrame, multi_area: bool) -> list[dict]:
+def _guide_label(g, lang="ko") -> str:
+    return tr(lang, "unassigned") if g == UNASSIGNED_GUIDE else g
+
+
+def tour_review_groups(df: pd.DataFrame, multi_area: bool, lang="ko") -> list[dict]:
     rev = df[df["__found"]].copy()
     if rev.empty:
         return []
@@ -391,7 +404,7 @@ def tour_review_groups(df: pd.DataFrame, multi_area: bool) -> list[dict]:
         for _, r in g.iterrows():
             text = str(r.get("Review Text") or "").strip()
             if not text or text.lower() in {"nan", "<na>", "none"}:
-                text = EMPTY_REVIEW
+                text = tr(lang, "empty_review")
             items.append((_star(r["__rating"]), r["__agname"], text))
         info["items"] = items
         info["avg"] = float(g["__rating"].mean())
@@ -401,10 +414,10 @@ def tour_review_groups(df: pd.DataFrame, multi_area: bool) -> list[dict]:
     return sorted(groups, key=sort_key)
 
 
-def review_text_chunks(group: dict) -> list[str]:
+def review_text_chunks(group: dict, lang="ko") -> list[str]:
     """B열 텍스트. 32,767자를 넘으면 여러 조각으로 나눈다."""
     date_iso = pd.Timestamp(group["Date"]).strftime("%Y-%m-%d")
-    head = f"[{group['__tour']} / {date_iso} / 가이드 {group['__guide']}]"
+    head = f"[{group['__tour']} / {date_iso} / {tr(lang, 'head_guide')} {_guide_label(group['__guide'], lang)}]"
     lines = [f"{i}) ★{s} · {ag} — {t}" for i, (s, ag, t) in enumerate(group["items"], start=1)]
     limit = EXCEL_CELL_LIMIT - 40
     chunks, cur = [], head
@@ -418,7 +431,7 @@ def review_text_chunks(group: dict) -> list[str]:
     chunks.append(cur)
     if len(chunks) > 1:
         n = len(chunks)
-        chunks = [c.replace(head, f"{head} (이어서 {i}/{n})", 1) if i > 1 else c
+        chunks = [c.replace(head, f"{head} " + tr(lang, "continued").format(i=i, n=n), 1) if i > 1 else c
                   for i, c in enumerate(chunks, start=1)]
     return chunks
 
@@ -431,46 +444,45 @@ def _wrapped_lines(text: str, width_chars: int) -> int:
     return total
 
 
-def _info_value(group: dict, part: str):
+def _info_value(group: dict, part: str, lang="ko"):
     tour = group["__tour"]
     rest = (
         (f"Area {group['__area']}\n" if "__area" in group else "")
-        + f"날짜 {_date_kr(group['Date'])}\n"
-        + f"가이드 {group['__guide']}\n"
-        + f"리뷰 {len(group['items'])}건 · 평균 ★ {group['avg']:.1f}"
+        + f"{tr(lang, 'info_date')} {_date_long(group['Date'], lang)}\n"
+        + f"{tr(lang, 'info_guide')} {_guide_label(group['__guide'], lang)}\n"
+        + tr(lang, "info_reviews").format(n=len(group["items"]), avg=f"{group['avg']:.1f}")
         + (f"\n{part}" if part else "")
     )
     if CellRichText is not None:
         try:
             return CellRichText(
-                TextBlock(InlineFont(rFont=FONT_NAME, b=True, sz=11), tour + "\n"),
-                TextBlock(InlineFont(rFont=FONT_NAME, sz=11), rest),
+                TextBlock(InlineFont(rFont=_font_name, b=True, sz=11), tour + "\n"),
+                TextBlock(InlineFont(rFont=_font_name, sz=11), rest),
             )
         except Exception:
             pass
     return tour + "\n" + rest
 
 
-def write_tour_review_sheet(ws, df, start, end, areas, kind):
+def write_tour_review_sheet(ws, df, start, end, areas, kind, lang="ko"):
     multi = len(areas) > 1
-    _title_lines(ws, "투어별 리뷰 총정리 (AI 분석용)", start, end, areas, 2)
-    _put(ws, 3, 1, "오른쪽 B열 셀 하나를 복사해 AI에 붙여넣으면 됩니다. 첫 줄에 투어 / 날짜 / 가이드가 들어 있습니다.",
-         color="595959", border=False)
+    _title_lines(ws, tr(lang, "reviews_title"), start, end, areas, 2, lang)
+    _put(ws, 3, 1, tr(lang, "reviews_hint"), color="595959", border=False)
     ws.column_dimensions["A"].width = 40
     ws.column_dimensions["B"].width = 100
     row = 5
-    _header_row(ws, row, ["투어 정보", "리뷰 전체 (복붙용)"])
+    _header_row(ws, row, list(tr(lang, "reviews_headers")))
     row += 1
-    groups = tour_review_groups(df, multi)
+    groups = tour_review_groups(df, multi, lang)
     if not groups:
-        _put(ws, row, 1, "리뷰 없음 · 선택 기간에 수집된 리뷰가 없습니다.", color="7F7F7F", border=False)
+        _put(ws, row, 1, tr(lang, "no_reviews"), color="7F7F7F", border=False)
         ws.freeze_panes = "A6"
         return
     for g in groups:
-        chunks = review_text_chunks(g)
+        chunks = review_text_chunks(g, lang)
         for i, chunk in enumerate(chunks, start=1):
-            part = f"(이어서 {i}/{len(chunks)})" if len(chunks) > 1 and i > 1 else ""
-            a = ws.cell(row=row, column=1, value=_info_value(g, part))
+            part = tr(lang, "continued").format(i=i, n=len(chunks)) if len(chunks) > 1 and i > 1 else ""
+            a = ws.cell(row=row, column=1, value=_info_value(g, part, lang))
             a.font = _font()
             a.fill = INFO_FILL
             a.alignment = Alignment(wrap_text=True, vertical="top")
@@ -490,8 +502,11 @@ def write_tour_review_sheet(ws, df, start, end, areas, kind):
 # ----------------------------------------------------------------------
 # entry point
 # ----------------------------------------------------------------------
-def add_report_sheets(wb, master: pd.DataFrame, start=None, end=None, areas=None) -> None:
-    """워크북 맨 앞에 새 시트 3개를 만들고 '지사 요약' 을 선택 상태로 둔다."""
+def add_report_sheets(wb, master: pd.DataFrame, start=None, end=None, areas=None, lang="ko") -> None:
+    """워크북 맨 앞에 새 시트 3개를 만들고 첫 시트(지사 요약)를 선택 상태로 둔다. lang = ko / en."""
+    global _font_name
+    lang = norm_lang(lang)
+    _font_name = FONT_BY_LANG.get(lang, FONT_NAME)
     df = _prepare(master)
     if start is None:
         start = df["Date"].min()
@@ -503,15 +518,15 @@ def add_report_sheets(wb, master: pd.DataFrame, start=None, end=None, areas=None
     kind = period_kind(start, end)
     short_names = load_short_names()
 
-    for name in NEW_SHEETS:
+    for name in ALL_REPORT_SHEETS:
         if name in wb.sheetnames:
             del wb[name]
-    ws1 = wb.create_sheet(SHEET_SUMMARY, 0)
-    ws2 = wb.create_sheet(SHEET_INCENTIVE, 1)
-    ws3 = wb.create_sheet(SHEET_TOUR_REVIEWS, 2)
-    write_summary_sheet(ws1, df, start, end, areas, kind)
-    write_incentive_sheet(ws2, df, start, end, areas, kind, short_names)
-    write_tour_review_sheet(ws3, df, start, end, areas, kind)
+    ws1 = wb.create_sheet(tr(lang, "sheet_summary"), 0)
+    ws2 = wb.create_sheet(tr(lang, "sheet_incentive"), 1)
+    ws3 = wb.create_sheet(tr(lang, "sheet_reviews"), 2)
+    write_summary_sheet(ws1, df, start, end, areas, kind, lang)
+    write_incentive_sheet(ws2, df, start, end, areas, kind, short_names, lang)
+    write_tour_review_sheet(ws3, df, start, end, areas, kind, lang)
 
     for ws in wb.worksheets:
         ws.sheet_view.tabSelected = False

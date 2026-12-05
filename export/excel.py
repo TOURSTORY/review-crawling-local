@@ -7,6 +7,7 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from export.i18n import tr
 from export.weekly_report import add_report_sheets
 
 
@@ -44,7 +45,7 @@ def _style_sheet(ws) -> None:
     ws.auto_filter.ref = ws.dimensions
 
 
-def _build_status_df(collection_status: dict) -> pd.DataFrame:
+def _build_status_df(collection_status: dict, lang: str = "ko") -> pd.DataFrame:
     rows = []
     for ch, info in collection_status.items():
         profiles = info.get("profiles") or {}
@@ -78,9 +79,7 @@ def _build_status_df(collection_status: dict) -> pd.DataFrame:
             collection_status.get(ch, {}).get("unmatched", "") for ch in df["Agency"]
         ]
         df["Note"] = [
-            "Collected = 이 계정에서 가져온 리뷰(예약코드 기준) · "
-            "Matched = 이번 분석 범위 예약과 연결된 수 · "
-            "Outside Scope = 범위 밖 예약의 리뷰"
+            tr(lang, "status_note")
             if str(st).startswith(("SUCCESS", "PARTIAL")) else ""
             for st in df["Status"]
         ]
@@ -127,10 +126,12 @@ def save_phase1_excel(
     start_date=None,
     end_date=None,
     selected_areas=None,
+    lang: str = "ko",
 ) -> str:
+    """결과 Excel 저장. lang = 'ko' / 'en' (맨 앞 보고 시트 3개와 수집 상태 안내 문구의 언어)."""
     out_path = Path(path)
-    report_scope = {"start": start_date, "end": end_date, "areas": selected_areas}
-    status_df = _build_status_df(collection_status)
+    report_scope = {"start": start_date, "end": end_date, "areas": selected_areas, "lang": lang}
+    status_df = _build_status_df(collection_status, lang)
 
     try:
         _save_workbook(

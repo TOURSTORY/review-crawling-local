@@ -89,7 +89,10 @@ ck("지역 카드 4개 (KR/JP/AU/UK)", sorted(cp.cards) == ["AU", "JP", "KR", "U
 ck("KR 카드 담당 OTA 칩 5개", len(cp.cards["KR"]["chips"]) == 5, list(cp.cards["KR"]["chips"]))
 ck("JP 카드 칩 = Klook, GYG", list(cp.cards["JP"]["chips"]) == ["L", "GG"], list(cp.cards["JP"]["chips"]))
 legacy = cp._legacy_to_link()
-ck("v1.3 로그인 폴더 감지", bool(legacy), [str(x[0].name) for x in legacy])
+if legacy:
+    ck("v1.3 로그인 폴더 감지", True, [str(x[0].name) for x in legacy])
+else:
+    print("  -    v1.3 로그인 폴더 없음 (옆에 v1.3 폴더가 있을 때만 확인) · 건너뜀")
 if legacy:
     cp._link_legacy(legacy[0][0])
     ck("KR 이 v1.3 Chrome_debug 를 사용", mgr.profile_dir("KR").name == "Chrome_debug", mgr.profile_dir("KR"))

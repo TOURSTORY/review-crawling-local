@@ -13,7 +13,8 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from collectors.config import CHANNEL_DISPLAY, SUPPORTED_CHANNELS
-from core.browser_profiles import REGION_LABELS, area_group, find_legacy_app_dirs
+from core.browser_profiles import (OUTPUT_LANG_LABELS, REGION_LABELS, area_group,
+                                   find_legacy_app_dirs)
 from core.chrome_check import LOGIN_REQUIRED, OK, check_profile_logins, open_login_pages
 from ui import theme as T
 
@@ -58,15 +59,18 @@ class ChromePage(tk.Frame):
         self.tab_cards = tk.Frame(nb, bg=T.BG)
         self.tab_routes = tk.Frame(nb, bg=T.CARD, padx=16, pady=14)
         self.tab_area = tk.Frame(nb, bg=T.CARD, padx=16, pady=14)
+        self.tab_lang = tk.Frame(nb, bg=T.CARD, padx=16, pady=14)
         self.tab_profiles = tk.Frame(nb, bg=T.CARD, padx=16, pady=14)
         nb.add(self.tab_cards, text="지역별 Chrome")
         nb.add(self.tab_routes, text="OTA 연결표 (국가 × OTA)")
         nb.add(self.tab_area, text="Area 예외")
+        nb.add(self.tab_lang, text="결과 Excel 언어")
         nb.add(self.tab_profiles, text="Chrome 계정 추가 · 수정")
 
         self._build_cards_tab()
         self._build_routes_tab()
         self._build_area_tab()
+        self._build_lang_tab()
         self._build_profiles_tab()
 
         tk.Label(self, textvariable=self.status_var, bg=T.BG, fg=T.MUTED, font=(T.FONT, 9),
@@ -235,6 +239,8 @@ class ChromePage(tk.Frame):
         self.manager.reload()
         self._build_legacy_banner()
         self.rebuild_cards()
+        if hasattr(self, "lang_tree"):
+            self.load_languages()
 
     # ------------------------------------------------------------------
     # 카드 동작 (각 지역 Chrome 을 따로)
@@ -462,6 +468,166 @@ class ChromePage(tk.Frame):
 
         row = tk.Frame(form, bg=T.CARD)
         row.grid(row=4, column=0, columnspan=2, sticky="e", pady=(16, 0))
+        ttk.Button(row, text="취소", command=dlg.destroy).pack(side="left")
+        ttk.Button(row, text="저장", style="Accent.TButton", command=save).pack(side="left", padx=(8, 0))
+
+    # ------------------------------------------------------------------
+    # 결과 Excel 언어 (지사별 한국어 / English)
+    # ------------------------------------------------------------------
+    LANG_DEFAULT = "(국가 기본값)"
+
+    def _build_lang_tab(self):
+        tab = self.tab_lang
+        tk.Label(tab, text="결과 Excel 언어", bg=T.CARD, fg=T.TEXT, font=(T.FONT, 12, "bold")).pack(anchor="w")
+        tk.Label(tab, text="지사마다 결과 Excel(지사 요약 · 성과제 · 투어별 리뷰 총정리, 파일 이름)을 한국어 또는 English 로 만듭니다. "
+                           "국가 기본값을 먼저 쓰고, 아래 Area 별 지정이 있으면 그것을 씁니다. "
+                           "새 지사가 생기거나 언어를 바꿀 때 여기서 고치면 다음 수집부터 적용됩니다.",
+                 bg=T.CARD, fg=T.MUTED, font=(T.FONT, 9), wraplength=1000, justify="left").pack(anchor="w", pady=(4, 12))
+
+        top = tk.Frame(tab, bg=T.CARD)
+        top.pack(fill="x")
+        grid = tk.Frame(top, bg=T.CARD)
+        grid.pack(side="left", anchor="n")
+        tk.Label(grid, text="국가 기본값", bg=T.CARD, fg=T.TEXT, font=(T.FONT, 9, "bold")).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        self.region_lang_vars: dict[str, tk.StringVar] = {}
+        langs = list(OUTPUT_LANG_LABELS.values())
+        for i, (group, label) in enumerate(REGION_LABELS.items(), start=1):
+            tk.Label(grid, text=label, bg=T.CARD, fg=T.REGION_COLORS.get(group, T.TEXT),
+                     font=(T.FONT, 10, "bold"), width=8, anchor="w").grid(row=i, column=0, sticky="w", pady=4)
+            var = tk.StringVar()
+            self.region_lang_vars[group] = var
+            ttk.Combobox(grid, textvariable=var, values=langs, state="readonly", width=12).grid(
+                row=i, column=1, sticky="w", pady=4)
+        n = len(REGION_LABELS) + 1
+        tk.Label(grid, text="통합 파일", bg=T.CARD, fg=T.TEXT, font=(T.FONT, 10, "bold"), width=8,
+                 anchor="w").grid(row=n, column=0, sticky="w", pady=(12, 4))
+        self.mixed_lang_var = tk.StringVar()
+        ttk.Combobox(grid, textvariable=self.mixed_lang_var, values=langs, state="readonly", width=12).grid(
+            row=n, column=1, sticky="w", pady=(12, 4))
+        tk.Label(grid, text="여러 언어 지사가 섞인 통합 파일 (예: 서울 + 시드니)", bg=T.CARD, fg=T.MUTED,
+                 font=(T.FONT, 8)).grid(row=n + 1, column=0, columnspan=2, sticky="w")
+        ttk.Button(grid, text="언어 저장", style="Accent.TButton", command=self.save_languages).grid(
+            row=n + 2, column=0, columnspan=2, sticky="w", pady=(14, 0))
+
+        right = tk.Frame(top, bg=T.CARD)
+        right.pack(side="left", fill="both", expand=True, padx=(40, 0))
+        tk.Label(right, text="Area 별 언어 (현재 예약 파일의 Area + 따로 지정한 Area)", bg=T.CARD, fg=T.TEXT,
+                 font=(T.FONT, 9, "bold")).pack(anchor="w", pady=(0, 6))
+        frame, self.lang_tree = T.make_tree(right, ("Area", "국가", "국가 기본값", "Area 지정", "적용 언어"),
+                                            {"Area": 200, "국가": 90, "국가 기본값": 110, "Area 지정": 110,
+                                             "적용 언어": 110}, height=9)
+        frame.pack(fill="both", expand=True)
+        self.lang_tree.tag_configure("en", foreground=T.ACCENT)
+        self.lang_tree.bind("<Double-1>", lambda e: self._edit_area_lang())
+        self.lang_hint_var = tk.StringVar(value="")
+        tk.Label(right, textvariable=self.lang_hint_var, bg=T.CARD, fg=T.MUTED, font=(T.FONT, 8)).pack(anchor="w")
+        btns = tk.Frame(right, bg=T.CARD)
+        btns.pack(fill="x", pady=(8, 0))
+        ttk.Button(btns, text="+ Area 언어 지정 (새 지사)", command=lambda: self.area_lang_editor(None)).pack(side="left")
+        ttk.Button(btns, text="선택 Area 변경", command=self._edit_area_lang).pack(side="left", padx=6)
+        ttk.Button(btns, text="선택 지정 해제", command=self._clear_area_lang).pack(side="left")
+        self.load_languages()
+
+    def _known_areas(self) -> list[str]:
+        areas = []
+        collect = self.app.pages.get("collect") if hasattr(self.app, "pages") else None
+        if collect is not None and getattr(collect, "loaded", None) is not None:
+            areas += list(collect.loaded.areas)
+        for a in (self.manager.config.get("output_language") or {}).get("areas", {}):
+            if a.casefold() not in {x.casefold() for x in areas}:
+                areas.append(a)
+        order = list(REGION_LABELS)
+        return sorted(areas, key=lambda a: (order.index(area_group(a)), a))
+
+    def load_languages(self):
+        m = self.manager
+        for group, var in self.region_lang_vars.items():
+            var.set(OUTPUT_LANG_LABELS[m.region_language(group)])
+        self.mixed_lang_var.set(OUTPUT_LANG_LABELS[m.mixed_language()])
+        tree = self.lang_tree
+        tree.delete(*tree.get_children())
+        known = self._known_areas()
+        self.lang_hint_var.set("" if known else
+                               "② 리뷰 수집에서 예약 Excel 을 고르면 Area 가 여기 표시됩니다. "
+                               "새 지사는 [+ Area 언어 지정] 으로 바로 추가할 수 있습니다.")
+        for a in known:
+            g = area_group(a)
+            override = m.area_language_override(a)
+            eff = m.language_for_area(a)
+            tree.insert("", "end", iid=a, tags=(eff,), values=(
+                a, REGION_LABELS.get(g, "기타"), OUTPUT_LANG_LABELS[m.region_language(g)],
+                OUTPUT_LANG_LABELS[override] if override else "-", OUTPUT_LANG_LABELS[eff]))
+
+    def save_languages(self):
+        to_code = {v: k for k, v in OUTPUT_LANG_LABELS.items()}
+        try:
+            for group, var in self.region_lang_vars.items():
+                self.manager.set_region_language(group, to_code[var.get()])
+            self.manager.set_mixed_language(to_code[self.mixed_lang_var.get()])
+        except Exception as exc:
+            messagebox.showerror("저장 오류", str(exc))
+            return
+        self.load_languages()
+        self._refresh_collect_preview()
+        self.status_var.set("결과 Excel 언어를 저장했습니다. 다음 수집부터 적용됩니다.")
+
+    def _refresh_collect_preview(self):
+        collect = self.app.pages.get("collect") if hasattr(self.app, "pages") else None
+        if collect is not None:
+            collect.update_preview()
+
+    def _selected_lang_area(self):
+        sel = self.lang_tree.selection()
+        return sel[0] if sel else None
+
+    def _edit_area_lang(self):
+        area = self._selected_lang_area()
+        if area:
+            self.area_lang_editor(area)
+
+    def _clear_area_lang(self):
+        area = self._selected_lang_area()
+        if not area:
+            return
+        self.manager.set_area_language(area, None)
+        self.load_languages()
+        self._refresh_collect_preview()
+
+    def area_lang_editor(self, area):
+        dlg = tk.Toplevel(self)
+        dlg.title("Area 언어 지정")
+        dlg.configure(bg=T.BG)
+        dlg.transient(self.winfo_toplevel())
+        dlg.grab_set()
+        form = tk.Frame(dlg, bg=T.CARD, padx=18, pady=18)
+        form.pack(fill="both", expand=True, padx=16, pady=16)
+        area_var = tk.StringVar(value=area or "")
+        current = self.manager.area_language_override(area) if area else None
+        lang_var = tk.StringVar(value=OUTPUT_LANG_LABELS[current] if current else self.LANG_DEFAULT)
+        tk.Label(form, text="Area", bg=T.CARD).grid(row=0, column=0, sticky="w", pady=7)
+        ttk.Combobox(form, textvariable=area_var, values=self._known_areas(), width=30).grid(row=0, column=1, pady=7)
+        tk.Label(form, text="결과 언어", bg=T.CARD).grid(row=1, column=0, sticky="w", pady=7)
+        ttk.Combobox(form, textvariable=lang_var, state="readonly", width=30,
+                     values=[self.LANG_DEFAULT] + list(OUTPUT_LANG_LABELS.values())).grid(row=1, column=1, pady=7)
+        tk.Label(form, text="새 지사 이름을 직접 입력할 수 있습니다. 예: Melbourne → English",
+                 bg=T.CARD, fg=T.MUTED, font=(T.FONT, 8)).grid(row=2, column=0, columnspan=2, sticky="w")
+
+        def save():
+            to_code = {v: k for k, v in OUTPUT_LANG_LABELS.items()}
+            choice = lang_var.get()
+            try:
+                self.manager.set_area_language(area_var.get(), None if choice == self.LANG_DEFAULT else to_code[choice])
+            except Exception as exc:
+                messagebox.showerror("저장 오류", str(exc), parent=dlg)
+                return
+            dlg.destroy()
+            self.load_languages()
+            self._refresh_collect_preview()
+            self.status_var.set(f"{area_var.get().strip()} 결과 언어를 저장했습니다.")
+
+        row = tk.Frame(form, bg=T.CARD)
+        row.grid(row=3, column=0, columnspan=2, sticky="e", pady=(14, 0))
         ttk.Button(row, text="취소", command=dlg.destroy).pack(side="left")
         ttk.Button(row, text="저장", style="Accent.TButton", command=save).pack(side="left", padx=(8, 0))
 

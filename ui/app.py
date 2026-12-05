@@ -10,7 +10,7 @@ from core.browser_profiles import BrowserProfileManager
 from ui import theme as T
 
 APP_TITLE = "TOURSTORY Review Crawler"
-VERSION = "v2.0"
+VERSION = "v2.1"
 APP_DIR = Path(__file__).resolve().parents[1]
 
 

@@ -1,4 +1,4 @@
-# TOURSTORY Review Crawler v2.0
+# TOURSTORY Review Crawler v2.1
 
 ReviewCrawler v25 의 **주단위 / 월단위 · 지사 선택** 방식과 Review Analyzer v1.3 의
 **지역별 Chrome 계정 · 5개 OTA 수집기 · 분석 화면** 을 합친 새 버전입니다.
@@ -35,6 +35,19 @@ ReviewCrawler v25 의 **주단위 / 월단위 · 지사 선택** 방식과 Revie
    - **투어별 분석**: BAD/GOOD/별점 필터, 더블클릭 → 원본 리뷰 · OpenAI AI 분석
    - **GPT 분석용 Excel**: ChatGPT 에 올리고 "분석해줘"
    - **수집 상태**: OTA × 지역 Chrome 별 성공/실패
+
+## 결과 Excel 언어 (한국어 / English)
+
+- ① 지역별 Chrome 화면 > **결과 Excel 언어** 탭에서 지사별로 정합니다.
+- 기본값: 한국 · 일본 = 한국어, **호주 · 영국 = English**, 기타 = 한국어.
+- 적용 순서: **Area 별 지정 → 국가 기본값**. 새 지사(예: Melbourne, Paris)는 [+ Area 언어 지정] 으로 추가.
+- 국가별 · 지역별로 나누면 파일마다 그 지사 언어로 만듭니다
+  (예: `Review Crawler Weekly 2026-11-16_2026-11-22 Australia.xlsx` → Branch Summary · Guide Incentive · Reviews by Tour).
+- 여러 언어 지사가 섞인 통합 파일은 **통합 파일** 언어(기본 한국어)로 만듭니다.
+- 영어로 바뀌는 것: 맨 앞 보고 시트 3개(시트 이름 · 제목 · 머리글 · 안내 · 요일 · 단위), 수집 상태 안내, 파일 이름.
+  Overall / Metrics / Master 시트는 원래 영어 열 이름이라 그대로입니다. 프로그램 화면은 한국어입니다.
+- **지사 보고 텍스트**(결과 화면 복사)도 같은 설정: 지사 텍스트 = 그 지사 언어, 전체 텍스트 = 언어가 섞이면 통합 파일 언어.
+  영어 지사는 복사 버튼에 (EN) 이 붙습니다.
 
 ## 지역별 Chrome
 

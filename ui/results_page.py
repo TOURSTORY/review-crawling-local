@@ -314,7 +314,10 @@ class ResultsPage(tk.Frame):
     # ------------------------------------------------------------------
     def _build_report(self, tab):
         s = self.result.scope
-        self._texts = build_report_text(self.result.master, s.start_date, s.end_date, s.selected_areas)
+        m = self.app.manager
+        # 지사 텍스트는 그 지사의 결과 언어 (결과 Excel 언어 설정과 같음)
+        self._texts = build_report_text(self.result.master, s.start_date, s.end_date, s.selected_areas,
+                                        lang_for_area=m.language_for_area, mixed_lang=m.mixed_language())
         bar = tk.Frame(tab, bg=T.CARD)
         bar.pack(fill="x", padx=10, pady=10)
         tk.Label(bar, text="보기", bg=T.CARD, fg=T.MUTED).pack(side="left")
@@ -325,7 +328,8 @@ class ResultsPage(tk.Frame):
         self.report_area_var.set("전체")
         ttk.Button(bar, text="📋 이 내용 복사", style="Accent.TButton", command=self._copy_report).pack(side="left", padx=8)
         for a in self._texts[1]:
-            ttk.Button(bar, text=f"{a} 복사", style="Small.TButton",
+            tag = " (EN)" if m.language_for_area(a) == "en" else ""
+            ttk.Button(bar, text=f"{a} 복사{tag}", style="Small.TButton",
                        command=lambda a=a: self._copy(self._texts[1][a], a)).pack(side="left", padx=2)
         box = tk.Frame(tab, bg=T.CARD)
         box.pack(fill="both", expand=True, padx=10, pady=(0, 10))

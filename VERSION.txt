@@ -1,5 +1,5 @@
-TOURSTORY Review Crawler v2.0
-Build date: 2026-11-25
+TOURSTORY Review Crawler v2.1
+Build date: 2026-12-05
 
 Based on
 - ReviewCrawler_v25.exe : 주단위(PFP) / 월단위 · 국가(지사) 선택 · 전체/지사 Copy 텍스트 보고
@@ -21,3 +21,11 @@ New in v2.0
 Unchanged
 - collectors/* (Klook · KKday · GetYourGuide · Trip.com/Ctrip · MyRealTrip)
 - core/matcher.py · core/metrics.py · core/scope.py · core/excel_loader.py
+
+v2.1 (2026-12-05) — 결과 Excel 영어 지원
+1. 지사별 결과 Excel 언어 선택 (한국어 / English) — ① 지역별 Chrome > 결과 Excel 언어 탭
+   - 기본: 호주 · 영국 = English, 한국 · 일본 · 기타 = 한국어 · Area 별 지정이 우선 · 새 지사 추가 가능
+2. English 파일: Branch Summary · Guide Incentive · Reviews by Tour, 파일 이름 'Review Crawler Weekly/Monthly …'
+3. 국가별 · 지역별로 나눈 파일은 각각 그 지사 언어, 언어가 섞인 통합 파일은 '통합 파일' 설정 언어
+4. 수집 화면 미리보기에 파일별 언어 [KO] / [EN] 표시
+5. 지사 보고 텍스트(메신저 복사)도 지사 언어로 — 영어 지사는 [Branch: …] 형식, 복사 버튼에 (EN)
