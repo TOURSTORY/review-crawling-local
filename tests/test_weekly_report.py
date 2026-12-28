@@ -134,6 +134,17 @@ ck("미지정 안내문", any("가이드 미지정 5점 리뷰 1개는 제외됨
                      for i in range(1, p.max_row + 1)))
 ck("3점 이하 빨간 글씨", p.cell(5, 8).font.color.rgb.endswith("A12A12"))
 
+g0 = find_row(p, "가이드별 주간 리뷰율 · 평균 평점")
+ck("가이드별 표 제목", g0 is not None)
+ghdr = [p.cell(g0 + 1, c).value for c in range(1, 10)]
+ck("가이드별 표 열", ghdr[1] == "가이드 이름" and ghdr[7:] == ["주간 리뷰율", "주간 평균 평점"], ghdr)
+guides = {p.cell(i, 2).value: [p.cell(i, c).value for c in range(3, 10)] for i in (g0 + 2, g0 + 3)}
+print("   가이드별:", guides)
+# [운행, 팀, 인원, 수집 대상, 리뷰, 리뷰율, 평균]  김민준 = 5,3,5,2 / 이서연 = 5,4
+kim, lee = guides["김민준"], guides["이서연"]
+ck("김민준 합산: 2회 5팀 · 리뷰 4 · 리뷰율 100% · 평균 3.75", kim == [2, 5, 10, 4, 4, 1.0, 3.75], kim)
+ck("이서연 합산: 2회 2팀 · 리뷰 2 · 평균 4.5", lee == [2, 2, 4, 2, 2, 1.0, 4.5], lee)
+
 t = wb["투어별 리뷰 총정리"]
 bvals = [t.cell(i, 2).value for i in range(6, t.max_row + 1) if t.cell(i, 2).value]
 n_reviews = sum(sum(1 for line in v.split("\n")[1:] if line[:1].isdigit()) for v in bvals)

@@ -127,6 +127,8 @@ ck("호주 성과제 머리글", [inc.cell(4, c).value for c in range(1, 11)] ==
 ck("호주 투어 날짜 요일 영어", str(inc.cell(5, 4).value).endswith(("(Mon)", "(Tue)", "(Wed)", "(Thu)", "(Fri)", "(Sat)", "(Sun)")),
    inc.cell(5, 4).value)
 ck("호주 팀 · 인원 서식에 한글 단위 없음", not HANGUL.search(inc.cell(5, 5).number_format + inc.cell(5, 6).number_format))
+ck("호주 가이드별 표 영어",
+   any(inc.cell(i, 1).value == "Weekly review rate & average rating by guide" for i in range(1, inc.max_row + 1)))
 rv = wb["Reviews by Tour"]
 ck("호주 리뷰 시트 머리글", [rv.cell(5, 1).value, rv.cell(5, 2).value] == ["Tour info", "All reviews (copy & paste)"])
 ck("호주 리뷰 첫 줄 Guide", "/ Guide James]" in str(rv.cell(6, 2).value), str(rv.cell(6, 2).value)[:60])
