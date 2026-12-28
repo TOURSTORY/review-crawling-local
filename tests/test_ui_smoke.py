@@ -163,7 +163,8 @@ ck("TPC 실패 기록", st["TPC"]["status"] == "FAILED", st["TPC"]["status"])
 ck("GYG 미설정 기록", st["GG"]["status"] in ("FAILED",) and "UNCONFIGURED" in st["GG"]["profiles"],
    st["GG"]["status"])
 rp = app.pages["results"]
-ck("실패 시 수집 상태 탭 먼저", rp.nb.index(rp.nb.select()) == 3)
+ck("실패 시 수집 상태 탭 먼저", rp.nb.tab(rp.nb.select(), "text") == "수집 상태")
+ck("가이드별 리뷰율·평점 탭", "가이드별 리뷰율·평점" in [rp.nb.tab(t, "text") for t in rp.nb.tabs()])
 for mode in ("BAD", "GOOD", "ALL"):
     rp.mode_var.set(mode); rp._mode_changed()
 ck("투어표 행", len(rp.tree.get_children()) == len(res.tours), f"{len(rp.tree.get_children())} vs {len(res.tours)}")

@@ -301,6 +301,74 @@ def incentive_table(df: pd.DataFrame, multi_area: bool) -> tuple[pd.DataFrame, i
     return out, unassigned_five
 
 
+def guide_summary_table(df: pd.DataFrame, multi_area: bool) -> pd.DataFrame:
+    """가이드별 기간 합산. 5점 리뷰 유무와 상관없이 가이드 전원 (Area 가 여럿이면 Area 별).
+
+      rate  리뷰 수 ÷ 리뷰 수집 대상 팀 (대상이 없으면 빈 값)
+      avg   받은 리뷰 별점의 평균 (리뷰가 없으면 빈 값)
+    """
+    base = df[df["__guide"] != UNASSIGNED_GUIDE]
+    keys = (["__area"] if multi_area else []) + ["__guide"]
+    cols = keys + ["runs", "teams", "people", "eligible", "reviews", "rate", "avg"]
+    has_people = "People" in base.columns
+    rows = []
+    for key, g in base.groupby(keys, dropna=False, sort=False):
+        key = key if isinstance(key, tuple) else (key,)
+        rev = g[g["__found"]]
+        eligible = int(g["Collection Status"].astype(str).eq("SUCCESS").sum()) if "Collection Status" in g else len(g)
+        avg = rev["__rating"].mean()
+        row = dict(zip(keys, key))
+        row.update(
+            runs=int(len(_runs(g))),
+            teams=int(len(g)),
+            people=int(pd.to_numeric(g["People"], errors="coerce").fillna(0).sum()) if has_people else None,
+            eligible=eligible, reviews=int(len(rev)),
+            rate=(len(rev) / eligible) if eligible else None,
+            avg=float(avg) if pd.notna(avg) else None,
+        )
+        rows.append(row)
+    out = pd.DataFrame(rows, columns=cols)
+    if out.empty:
+        return out
+    return out.sort_values((["__area"] if multi_area else []) + ["rate", "avg", "__guide"],
+                           ascending=([True] if multi_area else []) + [False, False, True],
+                           na_position="last").reset_index(drop=True)
+
+
+def guide_metric_labels(kind: str, lang="ko") -> tuple[str, str, str]:
+    """(표 제목, 리뷰율 열 이름, 평균 평점 열 이름)."""
+    return tr(lang, "guide_title")[kind], tr(lang, "guide_rate")[kind], tr(lang, "guide_avg")[kind]
+
+
+def _write_guide_summary(ws, row, df, multi, kind, lang="ko") -> int:
+    title, rate_label, avg_label = guide_metric_labels(kind, lang)
+    _put(ws, row, 1, title, bold=True, size=12, border=False)
+    row += 1
+    table = guide_summary_table(df, multi)
+    h = list(tr(lang, "guide_headers"))
+    _header_row(ws, row, h[:1] + (["Area"] if multi else []) + h[1:] + [rate_label, avg_label])
+    row += 1
+    if table.empty:
+        _put(ws, row, 1, tr(lang, "no_guides"), color="7F7F7F", border=False)
+        return row + 1
+    team_fmt, people_fmt = tr(lang, "team_fmt"), tr(lang, "people_fmt")
+    for n, (_, r) in enumerate(table.iterrows(), start=1):
+        vals = [(n, None)] + ([(r["__area"], None)] if multi else []) + [
+            (r["__guide"], None),
+            (int(r["runs"]), tr(lang, "runs_fmt")),
+            (int(r["teams"]), team_fmt),
+            (int(r["people"]) if pd.notna(r["people"]) else "-", people_fmt),
+            (int(r["eligible"]), team_fmt),
+            (int(r["reviews"]), "#,##0"),
+            (float(r["rate"]) if pd.notna(r["rate"]) else "-", "0.0%"),
+            (float(r["avg"]) if pd.notna(r["avg"]) else "-", "0.00"),
+        ]
+        for c, (v, fmt) in enumerate(vals, start=1):
+            _put(ws, row, c, v, number_format=fmt, align="center" if c == 1 else ("right" if v == "-" else None))
+        row += 1
+    return row
+
+
 def _tour_date(ts, lang="ko") -> str:
     t = pd.Timestamp(ts)
     return f"{t:%Y-%m-%d} ({_weekday(t, lang)})" if pd.notna(t) else ""
@@ -366,7 +434,10 @@ def write_incentive_sheet(ws, df, start, end, areas, kind, short_names, lang="ko
         _put(ws, row, 1, n, color="595959", border=False)
         row += 1
 
-    widths = [8] + ([14] if multi else []) + [20, 30, 16, 11, 10, 11, 15, 15, 10]
+    row = _write_guide_summary(ws, row + 1, df, multi, kind, lang)
+    _put(ws, row, 1, tr(lang, "guide_note"), color="595959", border=False)
+
+    widths = [8] + ([14] if multi else []) + [20, 30, 16, 11, 13, 11, 15, 18, 16]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = "A5"

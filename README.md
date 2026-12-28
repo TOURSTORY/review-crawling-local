@@ -1,4 +1,4 @@
-# TOURSTORY Review Crawler v2.1
+# TOURSTORY Review Crawler v2.2
 
 ReviewCrawler v25 의 **주단위 / 월단위 · 지사 선택** 방식과 Review Analyzer v1.3 의
 **지역별 Chrome 계정 · 5개 OTA 수집기 · 분석 화면** 을 합친 새 버전입니다.
@@ -31,7 +31,7 @@ ReviewCrawler v25 의 **주단위 / 월단위 · 지사 선택** 방식과 Revie
      - 맨 앞 3개 시트: `지사 요약` · `성과제` · `투어별 리뷰 총정리` (AI 붙여넣기용)
      - 그 뒤: Overall / Tour·Area·Channel Metrics / Unsupported / Collection Status / Master
    - **지사 보고 텍스트**: v25 의 전체 Copy / 지사 Copy (메신저에 붙여넣기)
-   - **성과제**: 5점 개수 · 3점 이하 · 실제 지급 (= 5점 − 3점 이하)
+   - **성과제**: 5점 개수 · 3점 이하 · 실제 지급 (= 5점 − 3점 이하). 아래에 가이드 전원의 기간 합산 리뷰율 · 평균 평점 표 (결과 화면 '가이드별 리뷰율·평점' 탭)
    - **투어별 분석**: BAD/GOOD/별점 필터, 더블클릭 → 원본 리뷰 · OpenAI AI 분석
    - **GPT 분석용 Excel**: ChatGPT 에 올리고 "분석해줘"
    - **수집 상태**: OTA × 지역 Chrome 별 성공/실패
