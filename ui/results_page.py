@@ -12,7 +12,8 @@ from collectors.config import CHANNEL_DISPLAY
 from core.periods import MODE_LABEL, period_kind
 from core.report_text import build_report_text
 from export.gpt_export import save_gpt_workbook
-from export.weekly_report import _prepare, incentive_table, load_short_names
+from export.weekly_report import (_prepare, guide_metric_labels, guide_summary_table, incentive_table,
+                                  load_short_names)
 from ui import theme as T
 
 STATUS_KR = {
@@ -109,17 +110,19 @@ class ResultsPage(tk.Frame):
         nb = ttk.Notebook(self)
         nb.pack(fill="both", expand=True, padx=26, pady=(0, 18))
         self.nb = nb
-        t1, t2, t3, t4 = (tk.Frame(nb, bg=T.CARD) for _ in range(4))
+        t1, t2, t3, t4, t5 = (tk.Frame(nb, bg=T.CARD) for _ in range(5))
         nb.add(t1, text="투어별 분석")
         nb.add(t2, text="지사 보고 텍스트 (복사)")
         nb.add(t3, text="성과제")
-        nb.add(t4, text="수집 상태")
+        nb.add(t4, text="가이드별 리뷰율·평점")
+        nb.add(t5, text="수집 상태")
         self._build_tours(t1)
         self._build_report(t2)
         self._build_incentive(t3)
-        self._build_status(t4)
+        self._build_guides(t4)
+        self._build_status(t5)
         if failed:
-            nb.select(3)
+            nb.select(t5)
 
     # ------------------------------------------------------------------
     # 투어별 분석
@@ -406,6 +409,27 @@ class ResultsPage(tk.Frame):
         if table.empty:
             note = "선택 기간에 5점 리뷰를 받은 가이드가 없습니다. " + note
         tk.Label(tab, text=note, bg=T.CARD, fg=T.WARN, font=(T.FONT, 9)).pack(anchor="w", padx=12, pady=8)
+
+    def _build_guides(self, tab):
+        s = self.result.scope
+        multi = len(s.selected_areas) > 1
+        table = guide_summary_table(_prepare(self.result.master), multi)
+        _, rate_label, avg_label = guide_metric_labels(period_kind(s.start_date, s.end_date))
+        tk.Label(tab, text="가이드 전원 · 리뷰율 = 리뷰 ÷ 리뷰 수집 대상 팀 · 평균 평점 = 받은 리뷰 별점의 평균"
+                           "  (결과 Excel '성과제' 시트 아래 표와 같은 내용)",
+                 bg=T.CARD, fg=T.MUTED, font=(T.FONT, 9)).pack(anchor="w", padx=12, pady=(10, 6))
+        cols = (["Area"] if multi else []) + ["가이드", "운행 횟수", "팀", "인원", "수집 대상 팀", "리뷰 수",
+                                              rate_label, avg_label]
+        frame, tree = T.make_tree(tab, cols, {"가이드": 200, "Area": 110})
+        frame.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        for _, r in table.iterrows():
+            vals = ([r["__area"]] if multi else []) + [
+                r["__guide"], f"{int(r['runs'])}회", f"{int(r['teams'])}팀",
+                f"{int(r['people']):,}명" if pd.notna(r["people"]) else "-",
+                f"{int(r['eligible'])}팀", int(r["reviews"]),
+                T.pct(r["rate"]) if pd.notna(r["rate"]) else "-",
+                f"{r['avg']:.2f}" if pd.notna(r["avg"]) else "-"]
+            tree.insert("", "end", values=vals)
 
     def _build_status(self, tab):
         tk.Label(tab, text="OTA × 지역 Chrome 별 수집 결과. 실패한 예약은 리뷰율 분모에서 빠지며 '리뷰 없음' 으로 보지 않습니다.",
