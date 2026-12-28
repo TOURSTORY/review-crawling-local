@@ -9,7 +9,7 @@ jobs:
     permissions:
       contents: write
     env:
-      APP_VERSION: "2.1"
+      APP_VERSION: "2.2"
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
         name: TOURSTORY Review Crawler v${{ env.APP_VERSION }} (build ${{ github.run_number }})
         body: |
           TOURSTORY_Review_Crawler.zip 다운로드 → 압축 해제 → INSTALL.cmd (처음 1회) → START.cmd
-          v2.1: 지사별 결과 언어 선택 (한국어 / English, 기본 호주 · 영국 = English), 지사 보고 텍스트도 같은 언어
+          v2.2: 가이드별 주간/월간 리뷰율 · 평균 평점 (성과제 시트 아래 표, 결과 화면 탭)
           커밋: ${{ github.sha }}
         files: |
           dist/TOURSTORY_Review_Crawler.zip
